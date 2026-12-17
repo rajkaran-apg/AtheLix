@@ -1,3 +1,8 @@
+import {
+  evaluateCompletionScore,
+  type CompletionScoreResult,
+  type FieldScoreRule,
+} from '@algorithms/profile-scoring';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 
 export const PROFILE_DISCIPLINES = [
@@ -34,47 +39,37 @@ export type ProfileCompletionInput = {
   avatar_path?: string | null;
 };
 
-export type ProfileCompletionSummary = {
-  percent: number;
-  completedCount: number;
-  totalCount: number;
-  missingLabels: string[];
-};
+export type ProfileCompletionSummary = CompletionScoreResult;
 
-const COMPLETION_CHECKS: {
-  key: keyof ProfileCompletionInput;
-  label: string;
-  valid: (value: string | null | undefined) => boolean;
-}[] = [
-  { key: 'display_name', label: 'Display name', valid: (v) => Boolean(v && v.trim().length >= 2) },
-  { key: 'discipline', label: 'Primary sport or game', valid: (v) => Boolean(v && v.trim().length > 0) },
-  { key: 'role', label: 'Community role', valid: (v) => Boolean(v && v.trim().length > 0) },
-  { key: 'location', label: 'Location', valid: (v) => Boolean(v && v.trim().length > 0) },
-  { key: 'bio', label: 'Short bio', valid: (v) => Boolean(v && v.trim().length > 0) },
-  { key: 'avatar_path', label: 'Profile picture', valid: (v) => Boolean(v && v.trim().length > 0) },
+const COMPLETION_RULES: readonly FieldScoreRule<ProfileCompletionInput>[] = [
+  {
+    label: 'Display name',
+    isComplete: (p) => Boolean(p.display_name && p.display_name.trim().length >= 2),
+  },
+  {
+    label: 'Primary sport or game',
+    isComplete: (p) => Boolean(p.discipline && p.discipline.trim().length > 0),
+  },
+  {
+    label: 'Community role',
+    isComplete: (p) => Boolean(p.role && p.role.trim().length > 0),
+  },
+  {
+    label: 'Location',
+    isComplete: (p) => Boolean(p.location && p.location.trim().length > 0),
+  },
+  {
+    label: 'Short bio',
+    isComplete: (p) => Boolean(p.bio && p.bio.trim().length > 0),
+  },
+  {
+    label: 'Profile picture',
+    isComplete: (p) => Boolean(p.avatar_path && p.avatar_path.trim().length > 0),
+  },
 ];
 
 export function calculateProfileCompletion(profile: ProfileCompletionInput): ProfileCompletionSummary {
-  const missingLabels: string[] = [];
-  let completedCount = 0;
-
-  for (const field of COMPLETION_CHECKS) {
-    if (field.valid(profile[field.key])) {
-      completedCount += 1;
-    } else {
-      missingLabels.push(field.label);
-    }
-  }
-
-  const totalCount = COMPLETION_CHECKS.length;
-  const percent = Math.round((completedCount / totalCount) * 100);
-
-  return {
-    percent,
-    completedCount,
-    totalCount,
-    missingLabels,
-  };
+  return evaluateCompletionScore(profile, COMPLETION_RULES);
 }
 
 export function getAvatarPublicUrl(avatarPath: string | null | undefined): string | null {

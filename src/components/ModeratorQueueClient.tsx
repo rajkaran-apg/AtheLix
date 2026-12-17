@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { filterByQueryAndPredicate } from '@algorithms/search-filter';
 import {
   CheckCircle2,
   ExternalLink,
@@ -86,17 +87,13 @@ export function ModeratorQueueClient({
             ? reviewedRequests
             : pendingRequests;
 
-    const clean = query.trim().toLowerCase();
-    if (!clean) return base;
-
-    return base.filter(
-      (req) =>
-        req.requested_name.toLowerCase().includes(clean) ||
-        req.requested_slug.toLowerCase().includes(clean) ||
-        req.sport_or_game.toLowerCase().includes(clean) ||
-        (req.location ?? '').toLowerCase().includes(clean) ||
-        (req.requester_name ?? '').toLowerCase().includes(clean),
-    );
+    return filterByQueryAndPredicate(base, query, (req) => [
+      req.requested_name,
+      req.requested_slug,
+      req.sport_or_game,
+      req.location,
+      req.requester_name,
+    ]);
   }, [filter, query, pendingRequests, claimRequests, newListingRequests, reviewedRequests]);
 
   return (

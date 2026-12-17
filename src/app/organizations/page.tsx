@@ -1,4 +1,10 @@
 import type { Metadata } from 'next';
+import {
+  buildBlockedVertexSet,
+  classifyMemberEdges,
+  type BlockEdge,
+  type ConnectionEdge,
+} from '@algorithms/social-graph';
 import { AppShell } from '@/components/AppShell';
 import { FeedbackBanner } from '@/components/FeedbackBanner';
 import {
@@ -101,27 +107,20 @@ export default async function OrganizationsPage({
 
     followedIds = (followsRes.data || []).map((f) => f.organization_id);
 
-    const blockedIds = new Set<string>();
-    (blocksRes.data || []).forEach((b) => {
-      blockedIds.add(b.blocker_id === shell.user.id ? b.blocked_id : b.blocker_id);
-    });
+    const blockedIds = buildBlockedVertexSet(
+      shell.user.id,
+      (blocksRes.data || []) as BlockEdge[],
+    );
 
-    const connectionByOtherId = new Map<string, { id: string; status: 'pending_outgoing' | 'pending_incoming' | 'accepted' }>();
-    (connectionsRes.data || []).forEach((c) => {
-      const otherId = c.requester_id === shell.user.id ? c.recipient_id : c.requester_id;
-      const status =
-        c.status === 'accepted'
-          ? 'accepted'
-          : c.requester_id === shell.user.id
-            ? 'pending_outgoing'
-            : 'pending_incoming';
-      connectionByOtherId.set(otherId, { id: c.id, status });
-    });
+    const { connectionByPeer } = classifyMemberEdges(
+      shell.user.id,
+      (connectionsRes.data || []) as ConnectionEdge[],
+    );
 
     members = (profilesRes.error ? [] : profilesRes.data || [])
       .filter((p) => !blockedIds.has(p.id) && p.display_name)
       .map((p) => {
-        const conn = connectionByOtherId.get(p.id);
+        const conn = connectionByPeer.get(p.id);
         return {
           id: p.id,
           display_name: p.display_name as string,

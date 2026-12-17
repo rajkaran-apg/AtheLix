@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { analyzeBlockRelation, type BlockEdge } from '@algorithms/social-graph';
 import {
   ArrowLeft,
   Ban,
@@ -85,10 +86,11 @@ export default async function MemberProfilePage({
     notFound();
   }
 
-  const blockRows = (blocksRes.data || []) as { blocker_id: string; blocked_id: string }[];
-  const viewerBlockedTarget = blockRows.some((b) => b.blocker_id === shell.user.id);
-  const targetBlockedViewer = blockRows.some((b) => b.blocker_id === id);
-  const isBlocked = viewerBlockedTarget || targetBlockedViewer;
+  const { viewerBlockedTarget, isBlocked } = analyzeBlockRelation(
+    shell.user.id,
+    id,
+    (blocksRes.data || []) as BlockEdge[],
+  );
 
   const latestConnection = ((connectionsRes.data || []) as {
     id: string;

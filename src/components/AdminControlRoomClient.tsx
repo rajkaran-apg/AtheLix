@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { filterByQueryAndPredicate } from '@algorithms/search-filter';
 import logoImg from '../../public/athelix-logo.png';
 import {
   Activity,
@@ -240,34 +241,31 @@ export function AdminControlRoomClient({
     [members, adminUserIds],
   );
 
-  const normalizedFilter = directoryFilter.trim().toLowerCase();
+  const filteredOrgs = useMemo(
+    () =>
+      filterByQueryAndPredicate(
+        organizations,
+        directoryFilter,
+        (org) => [org.name, org.slug, org.sport_or_game],
+        (org) =>
+          (statusFilter !== 'suspended' || org.is_suspended) &&
+          (statusFilter !== 'active' || !org.is_suspended),
+      ),
+    [directoryFilter, statusFilter, organizations],
+  );
 
-  const filteredOrgs = useMemo(() => {
-    return organizations.filter((org) => {
-      if (statusFilter === 'suspended' && !org.is_suspended) return false;
-      if (statusFilter === 'active' && org.is_suspended) return false;
-      if (!normalizedFilter) return true;
-      return (
-        org.name.toLowerCase().includes(normalizedFilter) ||
-        org.slug.toLowerCase().includes(normalizedFilter) ||
-        org.sport_or_game.toLowerCase().includes(normalizedFilter)
-      );
-    });
-  }, [normalizedFilter, statusFilter, organizations]);
-
-  const filteredMembers = useMemo(() => {
-    return members.filter((member) => {
-      if (statusFilter === 'suspended' && !member.is_suspended) return false;
-      if (statusFilter === 'active' && member.is_suspended) return false;
-      if (!normalizedFilter) return true;
-      return (
-        (member.display_name ?? '').toLowerCase().includes(normalizedFilter) ||
-        (member.discipline ?? '').toLowerCase().includes(normalizedFilter) ||
-        (member.role ?? '').toLowerCase().includes(normalizedFilter) ||
-        (member.location ?? '').toLowerCase().includes(normalizedFilter)
-      );
-    });
-  }, [normalizedFilter, statusFilter, members]);
+  const filteredMembers = useMemo(
+    () =>
+      filterByQueryAndPredicate(
+        members,
+        directoryFilter,
+        (member) => [member.display_name, member.discipline, member.role, member.location],
+        (member) =>
+          (statusFilter !== 'suspended' || member.is_suspended) &&
+          (statusFilter !== 'active' || !member.is_suspended),
+      ),
+    [directoryFilter, statusFilter, members],
+  );
 
   const pausedCount = [
     controls.maintenance_mode,

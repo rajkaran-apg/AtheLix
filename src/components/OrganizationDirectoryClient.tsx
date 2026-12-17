@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { collectSortedUniqueLabels } from '@algorithms/hash-lookup';
+import { filterByQueryAndPredicate } from '@algorithms/search-filter';
 import {
   Building2,
   Check,
@@ -110,64 +112,57 @@ export function OrganizationDirectoryClient({
 
   const followedSet = useMemo(() => new Set(followedIds), [followedIds]);
 
-  const sportOptions = useMemo(() => {
-    const unique = new Set<string>();
-    organizations.forEach((org) => {
-      if (org.sport_or_game) unique.add(org.sport_or_game);
-    });
-    members.forEach((m) => {
-      if (m.discipline) unique.add(m.discipline);
-    });
-    athleteListings.forEach((a) => {
-      if (a.sport_or_game) unique.add(a.sport_or_game);
-    });
-    return Array.from(unique).sort((a, b) => a.localeCompare(b));
-  }, [organizations, members, athleteListings]);
+  const sportOptions = useMemo(
+    () =>
+      collectSortedUniqueLabels<
+        DirectoryOrg | DirectoryMember | UnclaimedAthleteListing
+      >(
+        [organizations, members, athleteListings],
+        (item) => ('sport_or_game' in item ? item.sport_or_game : item.discipline),
+      ),
+    [organizations, members, athleteListings],
+  );
 
-  const filteredOrgs = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return organizations.filter((org) => {
-      if (selectedOrgType !== 'all' && org.organization_type !== selectedOrgType) return false;
-      if (selectedSport !== 'all' && org.sport_or_game !== selectedSport) return false;
-      if (!q) return true;
-      return (
-        org.name.toLowerCase().includes(q) ||
-        org.sport_or_game.toLowerCase().includes(q) ||
-        (org.location || '').toLowerCase().includes(q) ||
-        (org.website_url || '').toLowerCase().includes(q) ||
-        (org.description || '').toLowerCase().includes(q)
-      );
-    });
-  }, [organizations, query, selectedOrgType, selectedSport]);
+  const filteredOrgs = useMemo(
+    () =>
+      filterByQueryAndPredicate(
+        organizations,
+        query,
+        (org) => [
+          org.name,
+          org.sport_or_game,
+          org.location,
+          org.website_url,
+          org.description,
+        ],
+        (org) =>
+          (selectedOrgType === 'all' || org.organization_type === selectedOrgType) &&
+          (selectedSport === 'all' || org.sport_or_game === selectedSport),
+      ),
+    [organizations, query, selectedOrgType, selectedSport],
+  );
 
-  const filteredMembers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return members.filter((m) => {
-      if (selectedSport !== 'all' && m.discipline !== selectedSport) return false;
-      if (!q) return true;
-      return (
-        m.display_name.toLowerCase().includes(q) ||
-        (m.discipline || '').toLowerCase().includes(q) ||
-        (m.role || '').toLowerCase().includes(q) ||
-        (m.location || '').toLowerCase().includes(q) ||
-        (m.bio || '').toLowerCase().includes(q)
-      );
-    });
-  }, [members, query, selectedSport]);
+  const filteredMembers = useMemo(
+    () =>
+      filterByQueryAndPredicate(
+        members,
+        query,
+        (m) => [m.display_name, m.discipline, m.role, m.location, m.bio],
+        (m) => selectedSport === 'all' || m.discipline === selectedSport,
+      ),
+    [members, query, selectedSport],
+  );
 
-  const filteredAthletes = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return athleteListings.filter((a) => {
-      if (selectedSport !== 'all' && a.sport_or_game !== selectedSport) return false;
-      if (!q) return true;
-      return (
-        a.display_name.toLowerCase().includes(q) ||
-        a.sport_or_game.toLowerCase().includes(q) ||
-        a.role_summary.toLowerCase().includes(q) ||
-        (a.affiliation || '').toLowerCase().includes(q)
-      );
-    });
-  }, [athleteListings, query, selectedSport]);
+  const filteredAthletes = useMemo(
+    () =>
+      filterByQueryAndPredicate(
+        athleteListings,
+        query,
+        (a) => [a.display_name, a.sport_or_game, a.role_summary, a.affiliation],
+        (a) => selectedSport === 'all' || a.sport_or_game === selectedSport,
+      ),
+    [athleteListings, query, selectedSport],
+  );
 
   async function handleCopyInvite(athlete: UnclaimedAthleteListing) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';

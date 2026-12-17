@@ -1,6 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
+  parseCursor,
+  sliceCursorPage,
+} from '@algorithms/cursor-pagination';
+import { mergeChronologicalStreams } from '@algorithms/feed-merge-sort';
+import { indexByKey, uniqueDefined } from '@algorithms/hash-lookup';
+import {
+  classifyMemberEdges,
+  type ConnectionEdge,
+} from '@algorithms/social-graph';
+import {
   ArrowRight,
   Building2,
   CalendarDays,
@@ -283,9 +293,12 @@ export default async function HomePage({
       };
     });
 
-    pageItems = mapped.slice(0, PAGE_LIMIT);
-    const lastItem = pageItems.at(-1);
-    nextCursor = mapped.length > PAGE_LIMIT && lastItem ? encodeCursor(lastItem.time, lastItem.id) : null;
+    const sliced = sliceCursorPage(mapped, PAGE_LIMIT, (item) => ({
+      at: item.time,
+      id: item.id,
+    }));
+    pageItems = sliced.page;
+    nextCursor = sliced.nextCursor;
   } else {
     // Fallback path when migration 0004 (get_home_feed_bundle) has not been applied yet
     const [followRes, orgsRes, connRes, memberCandidatesRes] = await Promise.all([
@@ -330,26 +343,25 @@ export default async function HomePage({
 
     followedIds = (followRes.data || []).map((row) => row.organization_id);
     const connRows = (connRes.error ? [] : connRes.data || []) as {
+      id?: string;
       requester_id: string;
       recipient_id: string;
       status: 'pending' | 'accepted';
     }[];
 
-    const connectedIds = [
-      ...new Set(
-        connRows
-          .filter((c) => c.status === 'accepted')
-          .map((c) => (c.requester_id === shell.user.id ? c.recipient_id : c.requester_id)),
-      ),
-    ];
+    const edgeState = classifyMemberEdges(
+      shell.user.id,
+      connRows.map((c, idx) => ({
+        id: c.id ?? String(idx),
+        requester_id: c.requester_id,
+        recipient_id: c.recipient_id,
+        status: c.status,
+      })) as ConnectionEdge[],
+    );
+    const connectedIds = edgeState.connectedIds;
     connectedCount = connectedIds.length;
-
-    const pendingOrConnectedIds = new Set(
-      connRows.map((c) => (c.requester_id === shell.user.id ? c.recipient_id : c.requester_id)),
-    );
-    const pendingOutgoingIds = new Set(
-      connRows.filter((c) => c.status === 'pending' && c.requester_id === shell.user.id).map((c) => c.recipient_id),
-    );
+    const pendingOrConnectedIds = edgeState.pendingOrConnectedSet;
+    const pendingOutgoingIds = edgeState.pendingOutgoingSet;
 
     let posts: PostRow[] = [];
     let events: EventRow[] = [];
@@ -397,7 +409,7 @@ export default async function HomePage({
     }
 
     let memberPosts: MemberPostRow[] = [];
-    const memberAuthorScope = [...new Set([shell.user.id, ...connectedIds])];
+    const memberAuthorScope = uniqueDefined([shell.user.id, ...connectedIds]);
     if (memberAuthorScope.length > 0) {
       let mpQuery = supabase
         .from('member_posts')
@@ -418,51 +430,69 @@ export default async function HomePage({
       }
     }
 
-    const profileIdsNeeded = [
-      ...new Set([
-        ...playerRows.map((row) => row.player_id),
-        ...memberPosts.map((mp) => mp.author_id),
-      ]),
-    ];
+    const profileIdsNeeded = uniqueDefined([
+      ...playerRows.map((row) => row.player_id),
+      ...memberPosts.map((mp) => mp.author_id),
+    ]);
 
     const { data: relatedProfiles } = profileIdsNeeded.length
       ? await supabase.from('profiles').select('id,display_name,discipline,role,avatar_path').in('id', profileIdsNeeded)
       : { data: [] };
 
-    const profilesById = new Map((relatedProfiles || []).map((p) => [p.id, p]));
+    const profilesById = indexByKey(relatedProfiles || [], (p) => p.id);
 
-    const combined = [
-      ...posts.map((post) => ({
+    const combined = mergeChronologicalStreams<
+      | { kind: 'post'; id: string; time: string; item: PostRow }
+      | {
+          kind: 'player';
+          id: string;
+          time: string;
+          item: PlayerRow;
+          player: { id: string; display_name: string | null; discipline: string | null; role: string | null; avatar_path?: string | null } | undefined;
+        }
+      | { kind: 'event'; id: string; time: string; item: EventRow }
+      | {
+          kind: 'member_post';
+          id: string;
+          time: string;
+          item: MemberPostRow;
+          author: { id: string; display_name: string | null; discipline: string | null; role: string | null; avatar_path?: string | null } | undefined;
+        }
+    >([
+      posts.map((post) => ({
         kind: 'post' as const,
         id: post.id,
         time: post.created_at,
         item: post,
       })),
-      ...playerRows.map((entry) => ({
+      playerRows.map((entry) => ({
         kind: 'player' as const,
         id: entry.id,
         time: entry.created_at,
         item: entry,
         player: profilesById.get(entry.player_id),
       })),
-      ...events.map((event) => ({
+      events.map((event) => ({
         kind: 'event' as const,
         id: event.id,
         time: event.updated_at,
         item: event,
       })),
-      ...memberPosts.map((mp) => ({
+      memberPosts.map((mp) => ({
         kind: 'member_post' as const,
         id: mp.id,
         time: mp.created_at,
         item: mp,
         author: profilesById.get(mp.author_id),
       })),
-    ].sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime() || b.id.localeCompare(a.id));
+    ]);
 
-    pageItems = combined.slice(0, PAGE_LIMIT);
-    const lastItem = pageItems.at(-1);
-    nextCursor = combined.length > PAGE_LIMIT && lastItem ? encodeCursor(lastItem.time, lastItem.id) : null;
+    const sliced = sliceCursorPage(combined, PAGE_LIMIT, (item) => ({
+      at: item.time,
+      id: item.id,
+    }));
+    pageItems = sliced.page;
+    nextCursor = sliced.nextCursor;
 
     memberSuggestions = (
       memberCandidatesRes.error ? [] : memberCandidatesRes.data || []
@@ -913,30 +943,6 @@ export default async function HomePage({
       )}
     </AppShell>
   );
-}
-
-function encodeCursor(at: string, id: string) {
-  return Buffer.from(JSON.stringify({ at, id })).toString('base64url');
-}
-
-function parseCursor(value: string | null): { at: string; id: string } | null {
-  if (!value) return null;
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
-    if (!parsed || typeof parsed !== 'object') return null;
-    const { at, id } = parsed as Record<string, unknown>;
-    if (
-      typeof at !== 'string' ||
-      !Number.isFinite(Date.parse(at)) ||
-      typeof id !== 'string' ||
-      !/^[0-9a-f-]{36}$/i.test(id)
-    ) {
-      return null;
-    }
-    return { at: new Date(at).toISOString(), id };
-  } catch {
-    return null;
-  }
 }
 
 function formatDate(value: string, withTime = false, timeZone?: string) {

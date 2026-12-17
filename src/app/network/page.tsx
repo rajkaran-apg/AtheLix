@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { indexByKey, uniqueDefined } from '@algorithms/hash-lookup';
 import {
   ArrowRight,
   Ban,
@@ -131,19 +132,17 @@ export default async function NetworkPage({
     blocks = (blocksRes.error ? [] : blocksRes.data || []) as { blocked_id: string; created_at: string }[];
     ownPosts = (ownPostsRes.data ?? []) as { id: string; body: string; attachments?: PostAttachment[]; audience: string; created_at: string }[];
 
-    const otherIds = [
-      ...new Set([
-        ...connections.map((c) => (c.requester_id === shell.user.id ? c.recipient_id : c.requester_id)),
-        ...blocks.map((b) => b.blocked_id),
-      ]),
-    ];
+    const otherIds = uniqueDefined([
+      ...connections.map((c) => (c.requester_id === shell.user.id ? c.recipient_id : c.requester_id)),
+      ...blocks.map((b) => b.blocked_id),
+    ]);
 
     const { data: profileRows } = otherIds.length
       ? await supabase.from('profiles').select('id,display_name,role,discipline,location,avatar_path').in('id', otherIds)
       : { data: [] };
 
-    for (const p of (profileRows || []) as ProfileMini[]) {
-      profileById.set(p.id, p);
+    for (const [id, profile] of indexByKey((profileRows || []) as ProfileMini[], (p) => p.id)) {
+      profileById.set(id, profile);
     }
   }
 

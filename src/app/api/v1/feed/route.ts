@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import {
+  parseCursor,
+  sliceCursorPage,
+} from '@algorithms/cursor-pagination';
+import { mergeChronologicalStreams } from '@algorithms/feed-merge-sort';
+import { indexByKey, uniqueDefined } from '@algorithms/hash-lookup';
+import {
   createSignedAttachmentMap,
   normalizeAttachments,
   resolvePostAttachments,
@@ -40,13 +46,22 @@ export async function GET(request: Request) {
     const rawItems = (
       (bundleRes.data as { feed_items?: Record<string, unknown>[] | null }).feed_items ?? []
     );
-    const pageRaw = rawItems.slice(0, limit);
+    const { page, nextCursor } = sliceCursorPage(
+      rawItems.map((entry, idx) => ({
+        entry,
+        id: String(entry.id ?? idx),
+        time: String(entry.time),
+      })),
+      limit,
+      (item) => ({ at: item.time, id: item.id }),
+    );
+    const pageRaw = page.map((item) => item.entry);
     const signedMap = await createSignedAttachmentMap(
       supabase,
       pageRaw.flatMap((entry) => normalizeAttachments(entry.attachments).map((att) => att.path)),
     );
 
-    const page: FeedItem[] = pageRaw.map((entry) => {
+    const mappedPage: FeedItem[] = pageRaw.map((entry) => {
       const kind = entry.kind as FeedItem['kind'];
       const occurredAt = String(entry.time);
       const id = String(entry.id);
@@ -112,9 +127,7 @@ export async function GET(request: Request) {
       };
     });
 
-    const last = page.at(-1);
-    const nextCursor = rawItems.length > limit && last ? encodeCursor(last.occurredAt, last.id) : null;
-    return NextResponse.json({ data: page, nextCursor });
+    return NextResponse.json({ data: mappedPage, nextCursor });
   }
 
   const [{ data: follows, error: followError }, { data: connections }] = await Promise.all([
@@ -129,11 +142,9 @@ export async function GET(request: Request) {
   if (followError) return NextResponse.json({ error: 'query_failed' }, { status: 500 });
 
   const orgIds = (follows || []).map((row) => row.organization_id);
-  const connectedIds = [
-    ...new Set(
-      (connections || []).map((c) => (c.requester_id === user.id ? c.recipient_id : c.requester_id)),
-    ),
-  ];
+  const connectedIds = uniqueDefined(
+    (connections || []).map((c) => (c.requester_id === user.id ? c.recipient_id : c.requester_id)),
+  );
 
   // Query organization feed streams when following organizations
   let posts: unknown[] = [];
@@ -186,7 +197,7 @@ export async function GET(request: Request) {
 
   // Query eligible member posts (own + accepted connections' shared posts, enforced by RLS too)
   let memberPosts: unknown[] = [];
-  const memberAuthors = [...new Set([user.id, ...connectedIds])];
+  const memberAuthors = uniqueDefined([user.id, ...connectedIds]);
   if (memberAuthors.length > 0) {
     let memberPostsQuery = supabase
       .from('member_posts')
@@ -209,28 +220,27 @@ export async function GET(request: Request) {
     }
   }
 
-  const profileIdsNeeded = [
-    ...new Set([
-      ...(players as { player_id: string }[]).map((p) => p.player_id),
-      ...(memberPosts as { author_id: string }[]).map((mp) => mp.author_id),
-    ]),
-  ];
+  const profileIdsNeeded = uniqueDefined([
+    ...(players as { player_id: string }[]).map((p) => p.player_id),
+    ...(memberPosts as { author_id: string }[]).map((mp) => mp.author_id),
+  ]);
 
   const { data: profiles } = profileIdsNeeded.length
     ? await supabase.from('profiles').select('id,display_name,discipline,role').in('id', profileIdsNeeded)
     : { data: [] };
 
-  const profileById = new Map((profiles || []).map((profile) => [profile.id, profile]));
+  const profileById = indexByKey(profiles || [], (profile) => profile.id);
 
-  const items: FeedItem[] = [
-    ...(posts as { id: string; body: string; created_at: string; organizations: unknown }[]).map((post) => ({
+  const items: FeedItem[] = mergeChronologicalStreams<FeedItem & { time: string }>([
+    (posts as { id: string; body: string; created_at: string; organizations: unknown }[]).map((post) => ({
       id: post.id,
       kind: 'post' as const,
+      time: post.created_at,
       occurredAt: post.created_at,
       organization: post.organizations,
       content: { body: post.body },
     })),
-    ...(events as {
+    (events as {
       id: string;
       title: string;
       description: string | null;
@@ -244,6 +254,7 @@ export async function GET(request: Request) {
     }[]).map((event) => ({
       id: event.id,
       kind: 'event' as const,
+      time: event.updated_at,
       occurredAt: event.updated_at,
       organization: event.organizations,
       content: {
@@ -256,12 +267,13 @@ export async function GET(request: Request) {
         status: event.status,
       },
     })),
-    ...(players as { id: string; player_id: string; message: string | null; created_at: string; organizations: unknown }[]).map(
+    (players as { id: string; player_id: string; message: string | null; created_at: string; organizations: unknown }[]).map(
       (entry) => {
         const profile = profileById.get(entry.player_id);
         return {
           id: entry.id,
           kind: 'player' as const,
+          time: entry.created_at,
           occurredAt: entry.created_at,
           organization: entry.organizations,
           content: {
@@ -273,12 +285,13 @@ export async function GET(request: Request) {
         };
       },
     ),
-    ...(memberPosts as { id: string; author_id: string; body: string; audience: string; created_at: string }[]).map(
+    (memberPosts as { id: string; author_id: string; body: string; audience: string; created_at: string }[]).map(
       (mp) => {
         const author = profileById.get(mp.author_id);
         return {
           id: mp.id,
           kind: 'member_post' as const,
+          time: mp.created_at,
           occurredAt: mp.created_at,
           organization: null,
           content: {
@@ -292,34 +305,14 @@ export async function GET(request: Request) {
         };
       },
     ),
-  ].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.id.localeCompare(a.id));
+  ]).map(({ time: _time, ...rest }) => {
+    void _time;
+    return rest;
+  });
 
-  const page = items.slice(0, limit);
-  const last = page.at(-1);
-  const nextCursor = items.length > limit && last ? encodeCursor(last.occurredAt, last.id) : null;
+  const { page, nextCursor } = sliceCursorPage(items, limit, (item) => ({
+    at: item.occurredAt,
+    id: item.id,
+  }));
   return NextResponse.json({ data: page, nextCursor });
-}
-
-function encodeCursor(at: string, id: string) {
-  return Buffer.from(JSON.stringify({ at, id })).toString('base64url');
-}
-
-function parseCursor(value: string | null): { at: string; id: string } | null {
-  if (!value) return null;
-  try {
-    const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
-    if (!parsed || typeof parsed !== 'object') return null;
-    const { at, id } = parsed as Record<string, unknown>;
-    if (
-      typeof at !== 'string' ||
-      !Number.isFinite(Date.parse(at)) ||
-      typeof id !== 'string' ||
-      !/^[0-9a-f-]{36}$/i.test(id)
-    ) {
-      return null;
-    }
-    return { at: new Date(at).toISOString(), id };
-  } catch {
-    return null;
-  }
 }
