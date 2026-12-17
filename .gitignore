@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.next-prod/
+work/next-build/
+out/
+.env*
+!.env.example
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+*.tsbuildinfo
