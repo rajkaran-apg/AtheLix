@@ -1,12 +1,22 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getPlatformControls } from '@/lib/platform-controls';
 
-function getSiteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+async function getSiteUrl() {
+  if (process.env.NEXT_PUBLIC_SITE_URL) {
+    return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '');
+  }
+  const h = await headers();
+  const host = h.get('x-forwarded-host') || h.get('host');
+  if (host) {
+    const proto = h.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
+    return `${proto}://${host}`;
+  }
+  return 'http://localhost:3000';
 }
 
 export async function login(formData: FormData) {
@@ -41,10 +51,11 @@ export async function signup(formData: FormData) {
   if (!email || password.length < 8) {
     redirect(`/signup?error=${encodeURIComponent('Enter a valid email address and a password of at least 8 characters.')}`);
   }
+  const siteUrl = await getSiteUrl();
   const { error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${getSiteUrl()}/auth/callback` },
+    options: { emailRedirectTo: `${siteUrl}/auth/callback?flow=signup` },
   });
   if (error) redirect(`/signup?error=${encodeURIComponent(error.message)}`);
   redirect(`/signup?confirmed=pending&email=${encodeURIComponent(email)}&message=${encodeURIComponent('Check your email to confirm your account.')}`);
@@ -57,10 +68,11 @@ export async function resendConfirmation(formData: FormData) {
   if (!email) {
     redirect(`/signup?error=${encodeURIComponent('Enter your email address to request a new confirmation link.')}`);
   }
+  const siteUrl = await getSiteUrl();
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email,
-    options: { emailRedirectTo: `${getSiteUrl()}/auth/callback` },
+    options: { emailRedirectTo: `${siteUrl}/auth/callback?flow=signup` },
   });
   if (error) {
     redirect(`/signup?confirmed=pending&email=${encodeURIComponent(email)}&error=${encodeURIComponent(error.message)}`);
@@ -75,11 +87,47 @@ export async function requestPasswordReset(formData: FormData) {
   if (!email) {
     redirect(`/login?mode=recovery&error=${encodeURIComponent('Enter your account email address.')}`);
   }
+  const siteUrl = await getSiteUrl();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${getSiteUrl()}/auth/callback?next=/settings`,
+    redirectTo: `${siteUrl}/auth/callback?flow=recovery&next=/auth/reset-password`,
   });
   if (error) {
     redirect(`/login?mode=recovery&error=${encodeURIComponent(error.message)}`);
   }
   redirect(`/login?mode=recovery&message=${encodeURIComponent('If an account exists for that email, a password reset link has been sent.')}`);
+}
+
+export async function updateRecoveredPassword(formData: FormData) {
+  const supabase = await createClient();
+  if (!supabase) redirect('/setup');
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect(
+      `/login?mode=recovery&error=${encodeURIComponent('Your password reset session expired. Request a new reset link below.')}`,
+    );
+  }
+
+  const password = String(formData.get('password') || '');
+  const confirmPassword = String(formData.get('confirmPassword') || '');
+  if (password.length < 8) {
+    redirect(
+      `/auth/reset-password?error=${encodeURIComponent('Password must be at least 8 characters long.')}`,
+    );
+  }
+  if (password !== confirmPassword) {
+    redirect(
+      `/auth/reset-password?error=${encodeURIComponent('New password and confirmation password do not match.')}`,
+    );
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    redirect(`/auth/reset-password?error=${encodeURIComponent(error.message)}`);
+  }
+
+  await supabase.auth.signOut();
+  revalidatePath('/', 'layout');
+  redirect('/auth/reset-password?status=success');
 }

@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowRight, MailCheck } from 'lucide-react';
+import { ArrowRight, CheckCircle2, MailCheck } from 'lucide-react';
 import { getFastSessionUserId } from '@/lib/supabase/server';
 import { getSupabaseConfig } from '@/lib/supabase/config';
 import { getCachedPlatformControls } from '@/lib/platform-controls';
+import { AuthRedirectNotice } from '@/components/AuthRedirectNotice';
 import { AuthShell } from '@/components/AuthShell';
 import { FeedbackBanner } from '@/components/FeedbackBanner';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -19,7 +20,7 @@ export const dynamic = 'force-dynamic';
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string; confirmed?: string; email?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; confirmed?: string; email?: string; cross_browser?: string }>;
 }) {
   if (!getSupabaseConfig()) redirect('/setup');
   const [userId, controls, params] = await Promise.all([
@@ -27,6 +28,28 @@ export default async function SignupPage({
     getCachedPlatformControls(),
     searchParams,
   ]);
+
+  if (params.confirmed === 'verified') {
+    const loginHref = `/login?message=${encodeURIComponent('Email confirmed. Sign in with your email and password.')}`;
+    return (
+      <AuthShell activeTab="confirm">
+        <div className="icon-circle">
+          <CheckCircle2 size={24} aria-hidden="true" />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
+          <h2 className="t-headline-md">Email and account confirmed</h2>
+          <p className="t-body-md" style={{ color: 'var(--on-surface-variant)' }}>
+            {params.cross_browser === '1'
+              ? 'Your email verification completed. Because the link was opened in a different browser or app, please sign in now to continue.'
+              : 'Your email address and credentials are confirmed. You can sign in now to complete your AtheLix profile.'}
+          </p>
+        </div>
+
+        <AuthRedirectNotice href={loginHref} seconds={5} buttonLabel="Sign in now" />
+      </AuthShell>
+    );
+  }
+
   if (userId) redirect('/onboarding');
 
   const isConfirmView = params.confirmed === 'pending';
