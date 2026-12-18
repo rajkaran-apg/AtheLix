@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
-import { createClient } from '@/lib/supabase/server';
+import { getFastSessionUserId } from '@/lib/supabase/server';
+import { getSupabaseConfig } from '@/lib/supabase/config';
 import { AuthShell } from '@/components/AuthShell';
 import { FeedbackBanner } from '@/components/FeedbackBanner';
 import { OpeningIntro } from '@/components/OpeningIntro';
@@ -20,14 +21,10 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string; message?: string; mode?: string }>;
 }) {
-  const supabase = await createClient();
-  if (!supabase) redirect('/setup');
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (user) redirect('/');
+  if (!getSupabaseConfig()) redirect('/setup');
+  const [userId, params] = await Promise.all([getFastSessionUserId(), searchParams]);
+  if (userId) redirect('/');
 
-  const params = await searchParams;
   const isRecovery = params.mode === 'recovery';
 
   if (isRecovery) {

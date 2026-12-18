@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { revalidatePath, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
@@ -131,6 +131,7 @@ export async function togglePlatformControl(formData: FormData) {
     redirect(`/admin?tab=controls&error=${encodeURIComponent(error.message || 'Could not update platform control.')}`);
   }
 
+  updateTag('platform-controls');
   revalidateAdminSurfaces(['/login', '/signup']);
   redirect('/admin?tab=controls&saved=control');
 }

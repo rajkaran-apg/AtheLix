@@ -1457,3 +1457,105 @@ html.dark .confirm-panel {
   justify-content: space-between;
   gap: var(--space-sm);
 }
+
+/* Smooth Page Transitions & Pending Link Effects */
+@keyframes routeContentEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes delayedReveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pendingPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes pendingBarSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.page-enter-effect {
+  animation: routeContentEnter 190ms var(--ease-enter) both;
+}
+
+.auth-card-animate {
+  animation: routeContentEnter 180ms var(--ease-enter) both;
+}
+
+.skeleton-delayed {
+  opacity: 0;
+  animation: delayedReveal 200ms var(--ease-enter) 150ms forwards;
+}
+
+.nav-pending-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--primary);
+  opacity: 0;
+  flex-shrink: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.tab-pill.is-active .nav-pending-dot {
+  background-color: var(--on-primary);
+}
+
+.nav-pending-dot.is-pending {
+  opacity: 1;
+  animation: pendingPulse 700ms ease-in-out infinite;
+}
+
+.mobile-nav-item .nav-pending-dot {
+  position: absolute;
+  top: 7px;
+  right: calc(50% - 16px);
+}
+
+.nav-pending-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 70;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.nav-pending-topbar::after {
+  content: '';
+  display: block;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--primary), var(--highlight), transparent);
+  animation: pendingBarSlide 850ms ease-in-out infinite;
+}

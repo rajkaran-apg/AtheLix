@@ -1,4 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { createClient as createAnonClient, type SupabaseClient } from '@supabase/supabase-js';
+import { unstable_cache } from 'next/cache';
+import { getSupabaseConfig } from '@/lib/supabase/config';
 
 export type PlatformControls = {
   maintenance_mode: boolean;
@@ -40,3 +42,16 @@ export async function getPlatformControls(supabase: SupabaseClient | null): Prom
     return DEFAULT_PLATFORM_CONTROLS;
   }
 }
+
+export const getCachedPlatformControls = unstable_cache(
+  async (): Promise<PlatformControls> => {
+    const config = getSupabaseConfig();
+    if (!config) return DEFAULT_PLATFORM_CONTROLS;
+    const anon = createAnonClient(config.url, config.key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    return getPlatformControls(anon);
+  },
+  ['athelix-platform-controls'],
+  { revalidate: 15, tags: ['platform-controls'] },
+);

@@ -5,7 +5,7 @@ export function PageLoadingSkeleton({
 }) {
   if (variant === 'admin') {
     return (
-      <div className="admin-container" aria-busy="true" aria-label="Loading control room">
+      <div className="admin-container skeleton-delayed" aria-busy="true" aria-label="Loading control room">
         <div className="skeleton-box" style={{ height: 56, width: '100%' }} />
         <div className="admin-signals-grid">
           <div className="surface-card admin-signal-card">
@@ -35,7 +35,7 @@ export function PageLoadingSkeleton({
   }
 
   return (
-    <div className="skeleton-shell" aria-busy="true" aria-label="Loading AtheLix">
+    <div className="skeleton-shell skeleton-delayed" aria-busy="true" aria-label="Loading AtheLix">
       <aside className="stack-md" aria-hidden="true">
         <div className="skeleton-box" style={{ height: 40, width: 150 }} />
         <div className="skeleton-box" style={{ height: 42, width: '100%' }} />

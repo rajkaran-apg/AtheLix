@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ArrowRight, MailCheck } from 'lucide-react';
-import { createClient } from '@/lib/supabase/server';
-import { getPlatformControls } from '@/lib/platform-controls';
+import { getFastSessionUserId } from '@/lib/supabase/server';
+import { getSupabaseConfig } from '@/lib/supabase/config';
+import { getCachedPlatformControls } from '@/lib/platform-controls';
 import { AuthShell } from '@/components/AuthShell';
 import { FeedbackBanner } from '@/components/FeedbackBanner';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -20,15 +21,14 @@ export default async function SignupPage({
 }: {
   searchParams: Promise<{ error?: string; message?: string; confirmed?: string; email?: string }>;
 }) {
-  const supabase = await createClient();
-  if (!supabase) redirect('/setup');
-  const [{ data: { user } }, controls] = await Promise.all([
-    supabase.auth.getUser(),
-    getPlatformControls(supabase),
+  if (!getSupabaseConfig()) redirect('/setup');
+  const [userId, controls, params] = await Promise.all([
+    getFastSessionUserId(),
+    getCachedPlatformControls(),
+    searchParams,
   ]);
-  if (user) redirect('/onboarding');
+  if (userId) redirect('/onboarding');
 
-  const params = await searchParams;
   const isConfirmView = params.confirmed === 'pending';
   const signupsBlocked = controls.maintenance_mode || controls.signups_paused;
 

@@ -21,6 +21,7 @@ import { MemberAvatar } from '@/components/MemberAvatar';
 import { PostAttachmentsGallery } from '@/components/PostAttachmentsGallery';
 import { SubmitButton } from '@/components/SubmitButton';
 import { getShellContext } from '@/lib/app-shell';
+import { createClient, getFastSessionUserId } from '@/lib/supabase/server';
 import {
   createSignedAttachmentMap,
   normalizeAttachments,
@@ -46,39 +47,47 @@ export default async function MemberProfilePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; network?: string; requested?: string; reported?: string }>;
 }) {
-  const { id } = await params;
-  const { supabase, shell } = await getShellContext({ requireOnboarded: true });
-  const query = await searchParams;
+  const [{ id }, query, preClient, fastUid] = await Promise.all([
+    params,
+    searchParams,
+    createClient(),
+    getFastSessionUserId(),
+  ]);
 
-  const isSelf = id === shell.user.id;
+  const isSelf = Boolean(fastUid && id === fastUid);
 
-  const [profileRes, connectionsRes, blocksRes, postsRes] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('id,display_name,discipline,role,location,bio,avatar_path,onboarding_completed,allow_networking_requests,is_suspended')
-      .eq('id', id)
-      .maybeSingle(),
-    isSelf
+  const [{ supabase, shell }, profileRes, connectionsRes, blocksRes, postsRes] = await Promise.all([
+    getShellContext({ requireOnboarded: true }),
+    preClient && fastUid
+      ? preClient
+          .from('profiles')
+          .select('id,display_name,discipline,role,location,bio,avatar_path,onboarding_completed,allow_networking_requests,is_suspended')
+          .eq('id', id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    !preClient || !fastUid || isSelf
       ? Promise.resolve({ data: [] })
-      : supabase
+      : preClient
           .from('member_connections')
           .select('id,requester_id,recipient_id,status,updated_at')
-          .or(`and(requester_id.eq.${shell.user.id},recipient_id.eq.${id}),and(requester_id.eq.${id},recipient_id.eq.${shell.user.id})`)
+          .or(`and(requester_id.eq.${fastUid},recipient_id.eq.${id}),and(requester_id.eq.${id},recipient_id.eq.${fastUid})`)
           .order('updated_at', { ascending: false })
           .limit(1),
-    isSelf
+    !preClient || !fastUid || isSelf
       ? Promise.resolve({ data: [] })
-      : supabase
+      : preClient
           .from('member_blocks')
           .select('blocker_id,blocked_id')
-          .or(`and(blocker_id.eq.${shell.user.id},blocked_id.eq.${id}),and(blocker_id.eq.${id},blocked_id.eq.${shell.user.id})`),
-    supabase
-      .from('member_posts')
-      .select('id,body,attachments,audience,created_at')
-      .eq('author_id', id)
-      .eq('status', 'published')
-      .order('created_at', { ascending: false })
-      .limit(20),
+          .or(`and(blocker_id.eq.${fastUid},blocked_id.eq.${id}),and(blocker_id.eq.${id},blocked_id.eq.${fastUid})`),
+    preClient && fastUid
+      ? preClient
+          .from('member_posts')
+          .select('id,body,attachments,audience,created_at')
+          .eq('author_id', id)
+          .eq('status', 'published')
+          .order('created_at', { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   const member = profileRes.data;

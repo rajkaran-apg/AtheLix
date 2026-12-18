@@ -15,6 +15,7 @@ import {
 import { BrandMark } from '@/components/BrandMark';
 import { FeedbackBanner } from '@/components/FeedbackBanner';
 import { MemberAvatar } from '@/components/MemberAvatar';
+import { NavPendingHint } from '@/components/NavPendingHint';
 import type { ShellContext } from '@/lib/app-shell';
 
 export type NavSection =
@@ -96,6 +97,7 @@ export function AppShell({
             <nav aria-label="Primary navigation" className="rail-nav">
               <Link
                 href="/home"
+                prefetch={true}
                 aria-current={active === 'home' ? 'page' : undefined}
                 className={`rail-nav-link ${active === 'home' ? 'is-active' : ''}`}
               >
@@ -103,10 +105,12 @@ export function AppShell({
                   <Home size={20} aria-hidden="true" />
                   <span>Home</span>
                 </span>
+                <NavPendingHint />
               </Link>
 
               <Link
                 href="/organizations"
+                prefetch={true}
                 aria-current={active === 'discover' ? 'page' : undefined}
                 className={`rail-nav-link ${active === 'discover' ? 'is-active' : ''}`}
               >
@@ -114,10 +118,12 @@ export function AppShell({
                   <Compass size={20} aria-hidden="true" />
                   <span>Explore</span>
                 </span>
+                <NavPendingHint />
               </Link>
 
               <Link
                 href="/network"
+                prefetch={true}
                 aria-current={active === 'network' ? 'page' : undefined}
                 className={`rail-nav-link ${active === 'network' ? 'is-active' : ''}`}
               >
@@ -125,15 +131,19 @@ export function AppShell({
                   <Users size={20} aria-hidden="true" />
                   <span>Network</span>
                 </span>
-                {shell.pendingConnectionsCount > 0 && (
-                  <span className="pill pill-highlight tabular-nums">
-                    {shell.pendingConnectionsCount}
-                  </span>
-                )}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <NavPendingHint />
+                  {shell.pendingConnectionsCount > 0 && (
+                    <span className="pill pill-highlight tabular-nums">
+                      {shell.pendingConnectionsCount}
+                    </span>
+                  )}
+                </span>
               </Link>
 
               <Link
                 href="/notifications"
+                prefetch={true}
                 aria-current={active === 'notifications' ? 'page' : undefined}
                 className={`rail-nav-link ${active === 'notifications' ? 'is-active' : ''}`}
               >
@@ -141,15 +151,19 @@ export function AppShell({
                   <Bell size={20} aria-hidden="true" />
                   <span>Notifications</span>
                 </span>
-                {shell.unreadCount > 0 && (
-                  <span className="pill pill-highlight tabular-nums">
-                    {shell.unreadCount} unread
-                  </span>
-                )}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <NavPendingHint />
+                  {shell.unreadCount > 0 && (
+                    <span className="pill pill-highlight tabular-nums">
+                      {shell.unreadCount} unread
+                    </span>
+                  )}
+                </span>
               </Link>
 
               <Link
                 href={workspaceHref}
+                prefetch={true}
                 aria-current={active === 'workspace' ? 'page' : undefined}
                 className={`rail-nav-link ${active === 'workspace' ? 'is-active' : ''}`}
               >
@@ -157,10 +171,12 @@ export function AppShell({
                   <WorkspaceIcon size={20} aria-hidden="true" />
                   <span>{workspaceLabel}</span>
                 </span>
+                <NavPendingHint />
               </Link>
 
               <Link
                 href="/settings"
+                prefetch={true}
                 aria-current={active === 'settings' ? 'page' : undefined}
                 className={`rail-nav-link ${active === 'settings' ? 'is-active' : ''}`}
               >
@@ -168,12 +184,14 @@ export function AppShell({
                   <Settings size={20} aria-hidden="true" />
                   <span>Settings</span>
                 </span>
+                <NavPendingHint />
               </Link>
 
               {shell.isAdmin && (
                 <>
                   <Link
                     href="/admin/organizations"
+                    prefetch={true}
                     aria-current={active === 'moderation' ? 'page' : undefined}
                     className={`rail-nav-link ${active === 'moderation' ? 'is-active' : ''}`}
                   >
@@ -181,15 +199,19 @@ export function AppShell({
                       <ShieldCheck size={20} aria-hidden="true" />
                       <span>Moderation</span>
                     </span>
+                    <NavPendingHint />
                   </Link>
 
                   <div className="nav-admin-divider">
-                    <Link href="/admin" className="rail-admin-link">
+                    <Link href="/admin" prefetch={true} className="rail-admin-link">
                       <span className="rail-nav-link-inner">
                         <ShieldAlert size={20} aria-hidden="true" />
                         <span>Admin Control</span>
                       </span>
-                      <span className="t-label-sm">Ops</span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <NavPendingHint />
+                        <span className="t-label-sm">Ops</span>
+                      </span>
                     </Link>
                   </div>
                 </>
@@ -197,7 +219,7 @@ export function AppShell({
             </nav>
           </div>
 
-          <Link href="/settings#profile" className="surface-card rail-member-card" aria-label={`Signed in as ${displayName}`}>
+          <Link href="/settings#profile" prefetch={true} className="surface-card rail-member-card" aria-label={`Signed in as ${displayName}`}>
             <MemberAvatar avatarPath={shell.profile.avatar_path} name={displayName} size={40} />
             <div className="rail-member-meta">
               <span className="t-label-lg truncate-line">{displayName}</span>
@@ -209,7 +231,7 @@ export function AppShell({
         </aside>
 
         {/* Main Content Column */}
-        <main className={`shell-main ${rightRail ? 'shell-main-center' : 'shell-main-wide'}`}>
+        <main className={`shell-main page-enter-effect ${rightRail ? 'shell-main-center' : 'shell-main-wide'}`}>
           {shell.controls.maintenance_mode && (
             <FeedbackBanner
               variant="error"
@@ -250,28 +272,34 @@ export function AppShell({
       <nav aria-label="Mobile navigation" className="mobile-bottom-nav">
         <Link
           href="/home"
+          prefetch={true}
           aria-current={active === 'home' ? 'page' : undefined}
           className={`mobile-nav-item ${active === 'home' ? 'is-active' : ''}`}
         >
           <Home size={20} aria-hidden="true" />
+          <NavPendingHint />
           <span>Home</span>
         </Link>
 
         <Link
           href="/organizations"
+          prefetch={true}
           aria-current={active === 'discover' ? 'page' : undefined}
           className={`mobile-nav-item ${active === 'discover' ? 'is-active' : ''}`}
         >
           <Compass size={20} aria-hidden="true" />
+          <NavPendingHint />
           <span>Explore</span>
         </Link>
 
         <Link
           href="/network"
+          prefetch={true}
           aria-current={active === 'network' ? 'page' : undefined}
           className={`mobile-nav-item ${active === 'network' ? 'is-active' : ''}`}
         >
           <Users size={20} aria-hidden="true" />
+          <NavPendingHint />
           {shell.pendingConnectionsCount > 0 && (
             <span className="mobile-nav-dot" aria-label={`${shell.pendingConnectionsCount} pending requests`} />
           )}
@@ -280,20 +308,24 @@ export function AppShell({
 
         <Link
           href="/notifications"
+          prefetch={true}
           aria-current={active === 'notifications' ? 'page' : undefined}
           className={`mobile-nav-item ${active === 'notifications' ? 'is-active' : ''}`}
         >
           <Bell size={20} aria-hidden="true" />
+          <NavPendingHint />
           {shell.unreadCount > 0 && <span className="mobile-nav-dot" aria-label={`${shell.unreadCount} unread notifications`} />}
           <span>Alerts</span>
         </Link>
 
         <Link
           href="/settings"
+          prefetch={true}
           aria-current={active === 'settings' ? 'page' : undefined}
           className={`mobile-nav-item ${active === 'settings' ? 'is-active' : ''}`}
         >
           <Settings size={20} aria-hidden="true" />
+          <NavPendingHint />
           <span>Settings</span>
         </Link>
       </nav>

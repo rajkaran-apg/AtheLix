@@ -9,6 +9,7 @@ import {
   type ModerationRequestRow,
 } from '@/components/ModeratorQueueClient';
 import { getShellContext } from '@/lib/app-shell';
+import { createClient, getFastSessionUserId } from '@/lib/supabase/server';
 
 export const metadata: Metadata = {
   title: 'Moderation',
@@ -21,23 +22,32 @@ export default async function ModeratorOrganizationsPage({
 }: {
   searchParams: Promise<{ reviewed?: string; error?: string }>;
 }) {
-  const { supabase, shell } = await getShellContext({ requireOnboarded: true });
+  const [params, preClient, fastUid] = await Promise.all([
+    searchParams,
+    createClient(),
+    getFastSessionUserId(),
+  ]);
+
+  const [{ supabase, shell }, { data: requestsData, error: reqError }, aalResult] = await Promise.all([
+    getShellContext({ requireOnboarded: true }),
+    preClient && fastUid
+      ? preClient
+          .from('organization_requests')
+          .select(
+            'id,requester_id,request_kind,requested_name,requested_slug,sport_or_game,organization_type,description,location,requested_website_url,evidence_note,status,review_note,reviewed_at,created_at',
+          )
+          .in('status', ['pending', 'approved', 'rejected'])
+          .order('created_at', { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [], error: null }),
+    preClient && fastUid
+      ? preClient.auth.mfa.getAuthenticatorAssuranceLevel()
+      : Promise.resolve({ data: null }),
+  ]);
+
   if (!shell.isAdmin) {
     redirect('/home');
   }
-
-  const [{ data: requestsData, error: reqError }, params, aalResult] = await Promise.all([
-    supabase
-      .from('organization_requests')
-      .select(
-        'id,requester_id,request_kind,requested_name,requested_slug,sport_or_game,organization_type,description,location,requested_website_url,evidence_note,status,review_note,reviewed_at,created_at',
-      )
-      .in('status', ['pending', 'approved', 'rejected'])
-      .order('created_at', { ascending: false })
-      .limit(100),
-    searchParams,
-    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-  ]);
 
   const requesterIds = Array.from(new Set((requestsData ?? []).map((req) => req.requester_id)));
   const requesterMap = new Map<string, string>();

@@ -3,6 +3,19 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { getSupabaseConfig } from './config';
 
+export const hasSupabaseAuthCookie = cache(async (): Promise<boolean> => {
+  const cookieStore = await cookies();
+  return cookieStore.getAll().some((cookie) => cookie.name.startsWith('sb-'));
+});
+
+export const getFastSessionUserId = cache(async (): Promise<string | null> => {
+  if (!(await hasSupabaseAuthCookie())) return null;
+  const supabase = await createClient();
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getClaims();
+  return (data?.claims?.sub as string | undefined) ?? null;
+});
+
 export const createClient = cache(async () => {
   const config = getSupabaseConfig();
   if (!config) return null;

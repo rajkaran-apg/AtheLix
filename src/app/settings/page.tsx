@@ -12,6 +12,7 @@ import {
 } from '@/components/SettingsControls';
 import { SubmitButton } from '@/components/SubmitButton';
 import { getShellContext } from '@/lib/app-shell';
+import { createClient, getFastSessionUserId } from '@/lib/supabase/server';
 import { signOut } from '../home/actions';
 import { grantRosterConsent, revokeRosterConsent } from './actions';
 
@@ -26,17 +27,28 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<{ error?: string; consent?: string }>;
 }) {
-  const { supabase, shell } = await getShellContext({ requireOnboarded: true });
-
-  const [{ data: organizations }, { data: consents }, params] = await Promise.all([
-    supabase
-      .from('organizations')
-      .select('id,name,sport_or_game')
-      .eq('is_listed', true)
-      .eq('is_suspended', false)
-      .order('name'),
-    supabase.from('announcement_consents').select('organization_id,revoked_at').eq('player_id', shell.user.id),
+  const [preClient, fastUid, params] = await Promise.all([
+    createClient(),
+    getFastSessionUserId(),
     searchParams,
+  ]);
+
+  const [{ shell }, { data: organizations }, { data: consents }] = await Promise.all([
+    getShellContext({ requireOnboarded: true }),
+    preClient && fastUid
+      ? preClient
+          .from('organizations')
+          .select('id,name,sport_or_game')
+          .eq('is_listed', true)
+          .eq('is_suspended', false)
+          .order('name')
+      : Promise.resolve({ data: [] }),
+    preClient && fastUid
+      ? preClient
+          .from('announcement_consents')
+          .select('organization_id,revoked_at')
+          .eq('player_id', fastUid)
+      : Promise.resolve({ data: [] }),
   ]);
 
   const activeConsents = new Set(

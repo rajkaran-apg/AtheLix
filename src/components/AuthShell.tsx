@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BrandMark } from '@/components/BrandMark';
+import { NavPendingHint } from '@/components/NavPendingHint';
 
 export function AuthShell({
   activeTab,
@@ -37,35 +38,43 @@ export function AuthShell({
           <nav className="tab-row" aria-label="Authentication views">
             <Link
               href="/login"
+              prefetch={true}
               aria-current={activeTab === 'signin' ? 'page' : undefined}
               className={`tab-pill ${activeTab === 'signin' ? 'is-active' : ''}`}
             >
-              Sign in
+              <span>Sign in</span>
+              <NavPendingHint />
             </Link>
             <Link
               href="/signup"
+              prefetch={true}
               aria-current={activeTab === 'signup' ? 'page' : undefined}
               className={`tab-pill ${activeTab === 'signup' ? 'is-active' : ''}`}
             >
-              Create account
+              <span>Create account</span>
+              <NavPendingHint />
             </Link>
             <Link
               href="/signup?confirmed=pending"
+              prefetch={true}
               aria-current={activeTab === 'confirm' ? 'page' : undefined}
               className={`tab-pill ${activeTab === 'confirm' ? 'is-active' : ''}`}
             >
-              Email confirmation
+              <span>Email confirmation</span>
+              <NavPendingHint />
             </Link>
             <Link
               href="/login?mode=recovery"
+              prefetch={true}
               aria-current={activeTab === 'recovery' ? 'page' : undefined}
               className={`tab-pill ${activeTab === 'recovery' ? 'is-active' : ''}`}
             >
-              Password recovery
+              <span>Password recovery</span>
+              <NavPendingHint />
             </Link>
           </nav>
 
-          <div className="surface-card auth-card">{children}</div>
+          <div key={activeTab} className="surface-card auth-card auth-card-animate">{children}</div>
         </section>
       </main>
 

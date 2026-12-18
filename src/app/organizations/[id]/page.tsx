@@ -21,6 +21,7 @@ import {
 } from '@/components/OrganizationProfileTabs';
 import { SubmitButton } from '@/components/SubmitButton';
 import { getShellContext } from '@/lib/app-shell';
+import { createClient, getFastSessionUserId } from '@/lib/supabase/server';
 import {
   createSignedAttachmentMap,
   normalizeAttachments,
@@ -47,51 +48,67 @@ export default async function OrganizationPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; reported?: string }>;
 }) {
-  const { id } = await params;
-  const { supabase, shell } = await getShellContext({ requireOnboarded: true });
-
-  const [orgRes, followRes, postsRes, eventsRes, membershipRes, rosterRes, query] = await Promise.all([
-    supabase
-      .from('organizations')
-      .select('id,name,sport_or_game,organization_type,claim_status,description,location,website_url,source_url,last_verified_at,is_suspended')
-      .eq('id', id)
-      .eq('is_listed', true)
-      .maybeSingle(),
-    supabase
-      .from('organization_follows')
-      .select('organization_id')
-      .eq('member_id', shell.user.id)
-      .eq('organization_id', id)
-      .maybeSingle(),
-    supabase
-      .from('posts')
-      .select('id,body,attachments,created_at')
-      .eq('organization_id', id)
-      .eq('status', 'published')
-      .order('created_at', { ascending: false })
-      .limit(20),
-    supabase
-      .from('events')
-      .select('id,title,description,starts_at,ends_at,time_zone,location,status')
-      .eq('organization_id', id)
-      .in('status', ['published', 'rescheduled', 'cancelled'])
-      .gte('ends_at', new Date().toISOString())
-      .order('starts_at')
-      .limit(10),
-    supabase
-      .from('organization_members')
-      .select('role')
-      .eq('organization_id', id)
-      .eq('member_id', shell.user.id)
-      .maybeSingle(),
-    supabase
-      .from('player_announcements')
-      .select('id,player_id,message,created_at')
-      .eq('organization_id', id)
-      .eq('status', 'published')
-      .order('created_at', { ascending: false })
-      .limit(12),
+  const [{ id }, query, preClient, fastUid] = await Promise.all([
+    params,
     searchParams,
+    createClient(),
+    getFastSessionUserId(),
+  ]);
+
+  const [{ supabase, shell }, orgRes, followRes, postsRes, eventsRes, membershipRes, rosterRes] = await Promise.all([
+    getShellContext({ requireOnboarded: true }),
+    preClient && fastUid
+      ? preClient
+          .from('organizations')
+          .select('id,name,sport_or_game,organization_type,claim_status,description,location,website_url,source_url,last_verified_at,is_suspended')
+          .eq('id', id)
+          .eq('is_listed', true)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    preClient && fastUid
+      ? preClient
+          .from('organization_follows')
+          .select('organization_id')
+          .eq('member_id', fastUid)
+          .eq('organization_id', id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    preClient && fastUid
+      ? preClient
+          .from('posts')
+          .select('id,body,attachments,created_at')
+          .eq('organization_id', id)
+          .eq('status', 'published')
+          .order('created_at', { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [] }),
+    preClient && fastUid
+      ? preClient
+          .from('events')
+          .select('id,title,description,starts_at,ends_at,time_zone,location,status')
+          .eq('organization_id', id)
+          .in('status', ['published', 'rescheduled', 'cancelled'])
+          .gte('ends_at', new Date().toISOString())
+          .order('starts_at')
+          .limit(10)
+      : Promise.resolve({ data: [] }),
+    preClient && fastUid
+      ? preClient
+          .from('organization_members')
+          .select('role')
+          .eq('organization_id', id)
+          .eq('member_id', fastUid)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    preClient && fastUid
+      ? preClient
+          .from('player_announcements')
+          .select('id,player_id,message,created_at')
+          .eq('organization_id', id)
+          .eq('status', 'published')
+          .order('created_at', { ascending: false })
+          .limit(12)
+      : Promise.resolve({ data: [] }),
   ]);
 
   let orgData = orgRes.data as {
