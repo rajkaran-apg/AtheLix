@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getPlatformControls } from '@/lib/platform-controls';
@@ -20,6 +21,7 @@ export async function login(formData: FormData) {
   if (error) {
     redirect(`/login?error=${encodeURIComponent('We could not sign you in. Check your details and try again.')}`);
   }
+  revalidatePath('/', 'layout');
   redirect('/');
 }
 

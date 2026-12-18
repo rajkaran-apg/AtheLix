@@ -439,13 +439,20 @@ export function MfaEnrollmentCard({ isAdmin }: { isAdmin: boolean }) {
             </div>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || aal !== 'aal2'}
+              title={aal !== 'aal2' ? 'Verify current session (AAL2) below before removing this factor.' : undefined}
               onClick={() => handleUnenroll(factor.id)}
               className="btn btn-danger btn-sm"
             >
               Remove
             </button>
           </div>
+
+          {aal !== 'aal2' && (
+            <p className="t-body-xs" style={{ color: 'var(--on-surface-variant)', margin: 0 }}>
+              Verify this session with your authenticator code below (AAL2) before removing or resetting a verified factor.
+            </p>
+          )}
 
           {aal !== 'aal2' && (
             <form

@@ -92,15 +92,17 @@ export function OrganizationDirectoryClient({
   members,
   athleteListings,
   initialTab,
+  initialQuery = '',
 }: {
   organizations: DirectoryOrg[];
   followedIds: string[];
   members: DirectoryMember[];
   athleteListings: UnclaimedAthleteListing[];
   initialTab: 'orgs' | 'people';
+  initialQuery?: string;
 }) {
   const [directoryTab, setDirectoryTab] = useState<'orgs' | 'people'>(initialTab);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [selectedSport, setSelectedSport] = useState<string>('all');
   const [selectedOrgType, setSelectedOrgType] = useState<'all' | OrgType>('all');
   const [showRequestPanel, setShowRequestPanel] = useState(false);
@@ -228,21 +230,37 @@ export function OrganizationDirectoryClient({
       {/* Search & Filter Bar */}
       <section className="surface-card filter-panel" aria-label="Search and filter directory">
         <div className="filter-bar-row">
-          <label className="field-group">
+          <form method="GET" action="/organizations" className="field-group">
+            <input type="hidden" name="tab" value={directoryTab} />
             <span className="field-label">Search directory</span>
-            <div className="input-with-icon-wrap">
-              <span className="input-icon-left" aria-hidden="true">
-                <Search size={18} />
-              </span>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name, sport, game, or website"
-                className="input-control has-left-icon"
-              />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)', alignItems: 'center' }}>
+              <div className="input-with-icon-wrap" style={{ flex: '1 1 220px' }}>
+                <span className="input-icon-left" aria-hidden="true">
+                  <Search size={18} />
+                </span>
+                <input
+                  type="search"
+                  name="q"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by name, sport, game, or website"
+                  className="input-control has-left-icon"
+                />
+              </div>
+              <button type="submit" className="btn btn-secondary btn-sm">
+                Search all
+              </button>
+              {initialQuery && (
+                <Link
+                  href={`/organizations?tab=${directoryTab}`}
+                  onClick={() => setQuery('')}
+                  className="btn btn-ghost btn-sm"
+                >
+                  Clear
+                </Link>
+              )}
             </div>
-          </label>
+          </form>
 
           <label className="field-group">
             <span className="field-label">Sport or game</span>

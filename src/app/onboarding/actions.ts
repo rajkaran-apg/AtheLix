@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 
@@ -19,5 +20,6 @@ export async function saveProfile(formData: FormData) {
     bio: bio || null, onboarding_completed: true,
   });
   if (error) redirect('/onboarding?error=We%20could%20not%20save%20your%20profile.%20Please%20try%20again.');
+  revalidatePath('/', 'layout');
   redirect('/home');
 }

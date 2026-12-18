@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { parseCursor, sliceCursorPage } from '@algorithms/cursor-pagination';
 import {
   ArrowRight,
   CalendarDays,
@@ -34,24 +35,42 @@ type NotificationRow = {
   event_id: string | null;
 };
 
+const NOTIFICATIONS_PAGE_SIZE = 25;
+
 export default async function NotificationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; cursor?: string }>;
 }) {
   const [params, preClient] = await Promise.all([searchParams, createClient()]);
+  const cursor = parseCursor(params.cursor || null);
+
+  let notifQuery = preClient
+    ? preClient
+        .from('notifications')
+        .select('id,title,body,kind,created_at,read_at,organization_id,event_id')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(NOTIFICATIONS_PAGE_SIZE + 1)
+    : null;
+
+  if (notifQuery && cursor) {
+    notifQuery = notifQuery.or(
+      `created_at.lt.${cursor.at},and(created_at.eq.${cursor.at},id.lt.${cursor.id})`,
+    );
+  }
+
   const [{ shell }, notifRes] = await Promise.all([
     getShellContext({ requireOnboarded: true }),
-    preClient
-      ? preClient
-          .from('notifications')
-          .select('id,title,body,kind,created_at,read_at,organization_id,event_id')
-          .order('created_at', { ascending: false })
-          .limit(50)
-      : Promise.resolve({ data: [] }),
+    notifQuery ?? Promise.resolve({ data: [] }),
   ]);
 
-  const notifications = (notifRes.data || []) as NotificationRow[];
+  const rawNotifications = (notifRes.data || []) as NotificationRow[];
+  const { page: notifications, nextCursor } = sliceCursorPage(
+    rawNotifications,
+    NOTIFICATIONS_PAGE_SIZE,
+    (n) => ({ at: n.created_at, id: n.id }),
+  );
   const unreadCount = notifications.filter((n) => !n.read_at).length;
 
   return (
@@ -64,11 +83,11 @@ export default async function NotificationsPage({
               Event updates, schedule changes, and organization listing decisions.
             </p>
           </div>
-          {notifications.length > 0 && (
+          {(notifications.length > 0 || shell.unreadCount > 0) && (
             <form action={markAllNotificationsRead}>
               <button
                 type="submit"
-                disabled={unreadCount === 0}
+                disabled={unreadCount === 0 && shell.unreadCount === 0}
                 className="btn btn-secondary btn-sm"
               >
                 Mark all as read
@@ -186,6 +205,35 @@ export default async function NotificationsPage({
               </article>
             );
           })}
+
+          {(cursor || nextCursor) && (
+            <nav
+              aria-label="Notification pagination"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 'var(--space-md)',
+                paddingTop: 'var(--space-xs)',
+              }}
+            >
+              {cursor ? (
+                <Link href="/notifications" className="btn btn-secondary btn-sm">
+                  Newest notifications
+                </Link>
+              ) : (
+                <span />
+              )}
+              {nextCursor && (
+                <Link
+                  href={`/notifications?cursor=${encodeURIComponent(nextCursor)}`}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Older notifications
+                </Link>
+              )}
+            </nav>
+          )}
         </section>
       )}
     </AppShell>

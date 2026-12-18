@@ -27,13 +27,18 @@ export default async function PlatformAdminPage({
 }: {
   searchParams: Promise<{ saved?: string; error?: string; q?: string; tab?: string }>;
 }) {
-  const { supabase, shell } = await getShellContext({ requireOnboarded: true });
+  const [params, { supabase, shell }] = await Promise.all([
+    searchParams,
+    getShellContext({ requireOnboarded: true }),
+  ]);
   if (!shell.isAdmin) {
     redirect('/home');
   }
 
-  const [params, controls, aalResult, factorsResult] = await Promise.all([
-    searchParams,
+  const rawQ = (params.q || '').trim();
+  const safeQ = rawQ.replace(/[%_\\,()]/g, ' ').trim();
+
+  const [controls, aalResult, factorsResult] = await Promise.all([
     getPlatformControls(supabase),
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
     supabase.auth.mfa.listFactors(),
@@ -43,24 +48,37 @@ export default async function PlatformAdminPage({
     factorsResult.data?.totp?.some((factor) => factor.status === 'verified')
   );
 
+  let orgsQuery = supabase
+    .from('organizations')
+    .select(
+      'id,name,slug,sport_or_game,organization_type,claim_status,is_listed,is_suspended,suspended_reason,suspended_at'
+    )
+    .order('is_suspended', { ascending: false })
+    .order('name', { ascending: true })
+    .limit(100);
+
+  let membersQuery = supabase
+    .from('profiles')
+    .select(
+      'id,display_name,discipline,role,location,onboarding_completed,is_suspended,suspended_reason,suspended_at'
+    )
+    .order('is_suspended', { ascending: false })
+    .order('updated_at', { ascending: false })
+    .limit(100);
+
+  if (safeQ) {
+    orgsQuery = orgsQuery.or(
+      `name.ilike.%${safeQ}%,sport_or_game.ilike.%${safeQ}%,slug.ilike.%${safeQ}%`
+    );
+    membersQuery = membersQuery.or(
+      `display_name.ilike.%${safeQ}%,discipline.ilike.%${safeQ}%,role.ilike.%${safeQ}%,location.ilike.%${safeQ}%`
+    );
+  }
+
   const [orgsRes, membersRes, orgReqsRes, athleteClaimsRes, reportsRes, auditRes, adminRosterRes] =
     await Promise.all([
-      supabase
-        .from('organizations')
-        .select(
-          'id,name,slug,sport_or_game,organization_type,claim_status,is_listed,is_suspended,suspended_reason,suspended_at'
-        )
-        .order('is_suspended', { ascending: false })
-        .order('name', { ascending: true })
-        .limit(100),
-      supabase
-        .from('profiles')
-        .select(
-          'id,display_name,discipline,role,location,onboarding_completed,is_suspended,suspended_reason,suspended_at'
-        )
-        .order('is_suspended', { ascending: false })
-        .order('updated_at', { ascending: false })
-        .limit(100),
+      orgsQuery,
+      membersQuery,
       supabase
         .from('organization_requests')
         .select(

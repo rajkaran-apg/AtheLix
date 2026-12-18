@@ -22,10 +22,12 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic';
 
+const CONSENT_ORG_LIMIT = 25;
+
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; consent?: string }>;
+  searchParams: Promise<{ error?: string; consent?: string; orgQ?: string }>;
 }) {
   const [preClient, fastUid, params] = await Promise.all([
     createClient(),
@@ -33,16 +35,26 @@ export default async function SettingsPage({
     searchParams,
   ]);
 
-  const [{ shell }, { data: organizations }, { data: consents }] = await Promise.all([
+  const rawOrgQ = (params.orgQ || '').trim();
+  const safeOrgQ = rawOrgQ.replace(/[%_\\,()]/g, ' ').trim();
+
+  let orgsQuery = preClient && fastUid
+    ? preClient
+        .from('organizations')
+        .select('id,name,sport_or_game')
+        .eq('is_listed', true)
+        .eq('is_suspended', false)
+        .order('name')
+        .limit(CONSENT_ORG_LIMIT)
+    : null;
+
+  if (orgsQuery && safeOrgQ) {
+    orgsQuery = orgsQuery.ilike('name', `%${safeOrgQ}%`);
+  }
+
+  const [{ shell }, { data: baseOrgs }, { data: consents }] = await Promise.all([
     getShellContext({ requireOnboarded: true }),
-    preClient && fastUid
-      ? preClient
-          .from('organizations')
-          .select('id,name,sport_or_game')
-          .eq('is_listed', true)
-          .eq('is_suspended', false)
-          .order('name')
-      : Promise.resolve({ data: [] }),
+    orgsQuery ?? Promise.resolve({ data: [] }),
     preClient && fastUid
       ? preClient
           .from('announcement_consents')
@@ -54,6 +66,23 @@ export default async function SettingsPage({
   const activeConsents = new Set(
     (consents || []).filter((consent) => !consent.revoked_at).map((consent) => consent.organization_id),
   );
+
+  let organizations = (baseOrgs || []) as { id: string; name: string; sport_or_game: string }[];
+  if (!safeOrgQ && preClient && activeConsents.size > 0) {
+    const loadedIds = new Set(organizations.map((org) => org.id));
+    const missingConsentIds = [...activeConsents].filter((id) => !loadedIds.has(id));
+    if (missingConsentIds.length > 0) {
+      const { data: extraOrgs } = await preClient
+        .from('organizations')
+        .select('id,name,sport_or_game')
+        .in('id', missingConsentIds.slice(0, CONSENT_ORG_LIMIT))
+        .eq('is_listed', true)
+        .eq('is_suspended', false);
+      if (extraOrgs?.length) {
+        organizations = [...extraOrgs, ...organizations];
+      }
+    }
+  }
 
   return (
     <AppShell shell={shell} active="settings" mobileTitle="Settings">
@@ -177,7 +206,31 @@ export default async function SettingsPage({
             </p>
           </div>
 
-          {organizations?.length ? (
+          <form
+            method="GET"
+            action="/settings#consent"
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-sm)', alignItems: 'center' }}
+          >
+            <input
+              type="search"
+              name="orgQ"
+              defaultValue={rawOrgQ}
+              aria-label="Search listed organizations for consent"
+              placeholder="Search organizations by name…"
+              className="input-control"
+              style={{ flex: '1 1 240px' }}
+            />
+            <button type="submit" className="btn btn-secondary btn-sm">
+              Search
+            </button>
+            {rawOrgQ && (
+              <Link href="/settings#consent" className="btn btn-ghost btn-sm">
+                Clear
+              </Link>
+            )}
+          </form>
+
+          {organizations.length ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-md)' }}>
               {organizations.map((org) => {
                 const isGranted = activeConsents.has(org.id);
@@ -224,7 +277,14 @@ export default async function SettingsPage({
             </div>
           ) : (
             <p className="t-body-md" style={{ color: 'var(--on-surface-variant)' }}>
-              There are no listed organizations to manage consent for yet.
+              {rawOrgQ
+                ? `No listed organizations matched "${rawOrgQ}".`
+                : 'There are no listed organizations to manage consent for yet.'}
+            </p>
+          )}
+          {organizations.length >= CONSENT_ORG_LIMIT && (
+            <p className="t-body-xs" style={{ color: 'var(--on-surface-variant)', margin: 0 }}>
+              Showing up to {CONSENT_ORG_LIMIT} organizations alongside active consents. Search by name to locate any listed organization.
             </p>
           )}
         </section>

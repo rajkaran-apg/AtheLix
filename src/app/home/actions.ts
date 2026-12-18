@@ -71,5 +71,6 @@ export async function unfollowOrganization(formData: FormData) {
 export async function signOut() {
   const supabase = await createClient();
   if (supabase) await supabase.auth.signOut();
+  revalidatePath('/', 'layout');
   redirect('/login');
 }

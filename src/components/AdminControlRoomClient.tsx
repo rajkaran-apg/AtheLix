@@ -922,19 +922,39 @@ export function AdminControlRoomClient({
                     </button>
                   </div>
 
-                  <div className="input-with-icon-wrap" style={{ flex: '1 1 220px', maxWidth: 280 }}>
-                    <span className="input-icon-left" aria-hidden="true">
-                      <Search size={16} />
-                    </span>
-                    <input
-                      type="search"
-                      aria-label="Filter organizations and members"
-                      value={directoryFilter}
-                      onChange={(event) => setDirectoryFilter(event.target.value)}
-                      placeholder="Filter name, role, sport…"
-                      className="input-control has-left-icon"
-                    />
-                  </div>
+                  <form
+                    method="GET"
+                    action="/admin"
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', flex: '1 1 260px', justifyContent: 'flex-end' }}
+                  >
+                    <input type="hidden" name="tab" value="directory" />
+                    <div className="input-with-icon-wrap" style={{ flex: '1 1 200px', maxWidth: 280 }}>
+                      <span className="input-icon-left" aria-hidden="true">
+                        <Search size={16} />
+                      </span>
+                      <input
+                        type="search"
+                        name="q"
+                        aria-label="Filter organizations and members"
+                        value={directoryFilter}
+                        onChange={(event) => setDirectoryFilter(event.target.value)}
+                        placeholder="Search name, role, sport…"
+                        className="input-control has-left-icon"
+                      />
+                    </div>
+                    <button type="submit" className="btn btn-secondary btn-sm">
+                      Search DB
+                    </button>
+                    {initialQuery && (
+                      <Link
+                        href="/admin?tab=directory"
+                        onClick={() => setDirectoryFilter('')}
+                        className="btn btn-ghost btn-sm"
+                      >
+                        Clear
+                      </Link>
+                    )}
+                  </form>
                 </div>
               </div>
 

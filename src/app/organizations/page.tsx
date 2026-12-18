@@ -32,13 +32,16 @@ type ExploreBundle = {
 export default async function OrganizationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; tab?: string; claimed?: string; requested?: string }>;
+  searchParams: Promise<{ error?: string; tab?: string; claimed?: string; requested?: string; q?: string }>;
 }) {
   const [params, preClient] = await Promise.all([searchParams, createClient()]);
+  const rawQ = (params.q || '').trim();
+  const safeQ = rawQ.replace(/[%_\\,()]/g, ' ').trim();
+
   const [{ supabase, shell }, bundleRes] = await Promise.all([
     getShellContext({ requireOnboarded: true }),
     preClient
-      ? preClient.rpc('get_explore_directory')
+      ? preClient.rpc('get_explore_directory', { search_query: safeQ || null })
       : Promise.resolve({ data: null, error: { message: 'Missing client' } }),
   ]);
 
@@ -165,6 +168,7 @@ export default async function OrganizationsPage({
         members={members}
         athleteListings={athleteListings}
         initialTab={initialTab}
+        initialQuery={rawQ}
       />
     </AppShell>
   );
