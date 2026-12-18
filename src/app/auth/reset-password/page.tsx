@@ -25,7 +25,7 @@ export default async function ResetPasswordPage({
   const [params, supabase] = await Promise.all([searchParams, createClient()]);
 
   if (params.status === 'success') {
-    const loginTarget = `/login?message=${encodeURIComponent('Password changed. You can now sign in with your new password.')}`;
+    const loginTarget = `/login?message=${encodeURIComponent('Password changed. You can sign in now with your new password.')}`;
     return (
       <AuthShell activeTab="recovery">
         <div className="icon-circle">
@@ -34,11 +34,11 @@ export default async function ResetPasswordPage({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)' }}>
           <h2 className="t-headline-md">Password changed</h2>
           <p className="t-body-md" style={{ color: 'var(--on-surface-variant)' }}>
-            Your password has been recovered and updated. Temporary recovery access has been closed so you can sign in with your new password.
+            Your password has been updated. You can sign in now with your new password.
           </p>
         </div>
 
-        <AuthRedirectNotice href={loginTarget} seconds={5} buttonLabel="Sign in now" />
+        <AuthRedirectNotice href={loginTarget} seconds={5} buttonLabel="Back to sign in" />
       </AuthShell>
     );
   }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { AuthHashGuard } from '@/components/AuthHashGuard';
 import { ThemeSync } from '@/components/ThemeToggle';
 import { THEME_INIT_SCRIPT } from '@/lib/theme';
 import './globals.css';
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body>
         <ThemeSync />
+        <AuthHashGuard />
         {children}
       </body>
     </html>

@@ -1,10 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getPlatformControls } from '@/lib/platform-controls';
+
+const AUTH_FLOW_COOKIE = 'athelix_auth_flow';
 
 async function getSiteUrl() {
   if (process.env.NEXT_PUBLIC_SITE_URL) {
@@ -52,10 +54,13 @@ export async function signup(formData: FormData) {
     redirect(`/signup?error=${encodeURIComponent('Enter a valid email address and a password of at least 8 characters.')}`);
   }
   const siteUrl = await getSiteUrl();
+  const cookieStore = await cookies();
+  cookieStore.delete(AUTH_FLOW_COOKIE);
+
   const { error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${siteUrl}/auth/callback?flow=signup` },
+    options: { emailRedirectTo: `${siteUrl}/auth/callback` },
   });
   if (error) redirect(`/signup?error=${encodeURIComponent(error.message)}`);
   redirect(`/signup?confirmed=pending&email=${encodeURIComponent(email)}&message=${encodeURIComponent('Check your email to confirm your account.')}`);
@@ -69,10 +74,13 @@ export async function resendConfirmation(formData: FormData) {
     redirect(`/signup?error=${encodeURIComponent('Enter your email address to request a new confirmation link.')}`);
   }
   const siteUrl = await getSiteUrl();
+  const cookieStore = await cookies();
+  cookieStore.delete(AUTH_FLOW_COOKIE);
+
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email,
-    options: { emailRedirectTo: `${siteUrl}/auth/callback?flow=signup` },
+    options: { emailRedirectTo: `${siteUrl}/auth/callback` },
   });
   if (error) {
     redirect(`/signup?confirmed=pending&email=${encodeURIComponent(email)}&error=${encodeURIComponent(error.message)}`);
@@ -88,10 +96,19 @@ export async function requestPasswordReset(formData: FormData) {
     redirect(`/login?mode=recovery&error=${encodeURIComponent('Enter your account email address.')}`);
   }
   const siteUrl = await getSiteUrl();
+  const cookieStore = await cookies();
+  cookieStore.set(AUTH_FLOW_COOKIE, 'recovery', {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 30,
+  });
+
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${siteUrl}/auth/callback?flow=recovery&next=/auth/reset-password`,
+    redirectTo: `${siteUrl}/auth/callback`,
   });
   if (error) {
+    cookieStore.delete(AUTH_FLOW_COOKIE);
     redirect(`/login?mode=recovery&error=${encodeURIComponent(error.message)}`);
   }
   redirect(`/login?mode=recovery&message=${encodeURIComponent('If an account exists for that email, a password reset link has been sent.')}`);
@@ -127,6 +144,8 @@ export async function updateRecoveredPassword(formData: FormData) {
     redirect(`/auth/reset-password?error=${encodeURIComponent(error.message)}`);
   }
 
+  const cookieStore = await cookies();
+  cookieStore.delete(AUTH_FLOW_COOKIE);
   await supabase.auth.signOut();
   revalidatePath('/', 'layout');
   redirect('/auth/reset-password?status=success');
